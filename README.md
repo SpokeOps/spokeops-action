@@ -1,8 +1,8 @@
 # SpokeOps GitHub Action
 
-Run a SpokeOps deploy, redeploy, release or rollback, migration, stack plan or apply, preview environment, removal request, wait, outputs read, value save or job from a workflow. The Action signs in with your workflow's OIDC token, so no secret is stored. A pipeline that signs in with a client secret is refused.
+Run a SpokeOps deploy, redeploy, release or rollback, migration, stack plan or apply, Terraform plan or apply, preview environment, removal request, wait, outputs read, value save or job from a workflow. The Action signs in with your workflow's OIDC token, so no secret is stored. A pipeline that signs in with a client secret is refused.
 
-This is version 1.13.0, for the `/v1` contract 1.13.0.
+This is version 1.15.0, for the `/v1` contract 1.15.0.
 
 The Action is a thin wrapper around the SpokeOps CLI binary. Each version of the Action pins one CLI release and the sha256 of each of its binaries. The step downloads the binary for the runner's platform, checks its sha256, and only then runs it. A platform the release did not build fails the step before any download.
 
@@ -45,7 +45,7 @@ You can also copy a released version of the Action into `.github/actions/spokeop
 
 | Input | Meaning |
 |---|---|
-| `command` | `deploy`, `redeploy`, `stack-deploy`, `run-wait`, `proposal-wait`, `cascade-wait`, `outputs`, `cancel-run`, `release`, `release-promote`, `release-rollback`, `release-retry`, `migrate`, `migration-wait`, `plan`, `apply`, `stack-export`, `stack-get`, `preview-up`, `preview-close`, `environment-promote`, `destroy-request`, `request-ack`, `value-set`, `value-delete`, `job-run` or `job-wait` |
+| `command` | `deploy`, `redeploy`, `stack-deploy`, `run-wait`, `proposal-wait`, `cascade-wait`, `outputs`, `cancel-run`, `release`, `release-promote`, `release-rollback`, `release-retry`, `migrate`, `migration-wait`, `plan`, `apply`, `terraform-plan`, `terraform-apply`, `stack-export`, `stack-get`, `preview-up`, `preview-close`, `environment-promote`, `destroy-request`, `request-ack`, `value-set`, `value-delete`, `job-run` or `job-wait` |
 | `workspace` | Workspace id (or set `SPOKEOPS_WORKSPACE`) |
 | `blueprint`, `environment`, `spoke` | For `deploy`. `spoke` also for `stack-deploy`; `blueprint` and `environment` do nothing there. For `environment-promote`, `environment` is where the instance is promoted to and `spoke` the target spoke. For `value-set` and `value-delete`, `environment` is the environment the value is for |
 | `instance` | `deploy`: the instance name. `redeploy`, `outputs`, `release`, `release-promote`, `release-rollback`, `release-retry`, `environment-promote`, `migrate`, `destroy-request`: the instance id. `stack-export`: an instance id, to write its instance file instead of a stack file. `job-run`: the app or database the job runs on |
@@ -60,13 +60,14 @@ You can also copy a released version of the Action into `.github/actions/spokeop
 | `migrate-commit`, `migrate-image` | For `release` (an image, a swap or a package): run a migration first, from the SQL at this commit or from your own migration image. The release goes live only if it finished. `migration-command`, `migration-args`, `migration-env` and `timeout-seconds` describe the migration image |
 | `release-id` | For `release-promote` and `release-retry`: the run id the release returned. For `release-rollback`: the release to roll back; empty means the instance's newest |
 | `rollback-to`, `health-timeout`, `allow-unverified` | For `release-rollback`: go back to the image of this earlier release instead of the one served before. For `release` and `release-rollback`: how many seconds the new revision may take to answer as healthy (30 to 1800). For the release commands: exit 0, not 17, when the release went through but SpokeOps could not check its health |
-| `commit` | For `migrate`: the commit whose SQL SpokeOps runs. Give one of `commit`, `image`, `sql-image` or `source-ref` |
+| `commit` | For `migrate`: the commit whose SQL SpokeOps runs. Give one of `commit`, `image`, `sql-image` or `source-ref`. For `terraform-plan` and `terraform-apply`: the commit to run, when it isn't the one the job builds |
 | `migration-command`, `migration-args`, `migration-env` | For `migrate` with `image` (and `release` with `migrate-image`): the command and the arguments, one per line, and non-secret `KEY=value` lines |
 | `sql-image` | For `migrate`, when the app's SQL lives in an image: the image with your SQL files, by digest |
 | `source-ref`, `source-repo` | For `migrate`, when the app's SQL lives in a Git repository: the branch, tag or commit to run (a branch or tag runs at the commit it points at now), and optionally another https repository on the same host as the app's |
 | `migration-secret-env` | For `migrate` with `image`: environment variables your image gets from Variables & Secrets, one `NAME=ENTRY` line each, where `ENTRY` is the entry's name. No value passes through the workflow |
 | `file`, `base-name-override`, `plan-id` | For `plan` and `apply`: the stack file to read, a base name that replaces the file's own, and (for `apply`) the plan a person read, or `auto` for the newest plan of this file's exact bytes. `file` takes one path or pattern per line, such as `infra/*.stack.yaml`: each file is planned or applied in turn, the log has one JSON line for each, and the exit is the worst (42 over 41 over 40 over 0). Two files that name the same stack on the same spoke are refused, and so is a pattern that matches no file (exit 2) |
-| `changed-only` | For `plan` and `apply`: only the files this change touched, read with git against the pull request's base branch, or against the commit before on a push. Check out with `fetch-depth: 0` |
+| `changed-only` | For `plan` and `apply`: only the files this change touched, read with git against the pull request's base branch, or against the commit before on a push. Check out with `fetch-depth: 0`. For `terraform-plan` and `terraform-apply`: the folders this commit changed |
+| `folder`, `state`, `environment`, `var`, `var-file`, `send` | For `terraform-plan` and `terraform-apply`. `folder` and `state` (the state's name, such as `ring0-*`) take only the folders you name, one per line, and `environment` only its own. `var` takes `NAME=VALUE` lines and `var-file` values files, for this commit's run. `send: true` sends the folders from this job's checkout, with the files your build made |
 | `comment`, `summary`, `detailed-exitcode` | For `plan`: leave the plan as a pull request comment (`auto`, `github` or `none`), show it on the job summary (`auto` or `none`), and use the exit codes 40, 41 and 42 (on by default: 40 and 41 keep the step green while `allow-exit-codes` is empty, so only 42 fails it). `comment` also sets whether `preview-up` leaves the preview's address on the pull request, and whether `preview-close` updates that comment |
 | `review-plan` | For `apply`: the plan must be read and approved by a person before it applies |
 | `approval-window` | How long a change may wait for a person: `90m`, `2h`, `1d`, from 5 minutes to 90 days. For deploy, redeploy, stack-deploy, release, release-promote, release-rollback, release-retry, migrate, apply, preview-up, environment-promote, destroy-request and job-run |
@@ -105,21 +106,21 @@ The step fails on any code that is not 0, except a plan's 40 and 41 while `allow
 | 3 | Sign-in or access refused |
 | 4 | Request refused, or a run SpokeOps refused before it applied anything: a change the platform holds back, or one a preflight check refused (`outcome-json` `failureClass` `refused_before_apply` or `preflight`). Also an `apply` whose resource has a run that waits for approval, or a newer pipeline run already applied another version of this file (start a new run of an older commit to apply it). Also a merge apply whose own plan differs from the plan its pull request showed (`STACK_PLAN_DIFFERS`: it waits for Approve & Apply in the portal), and a locked setting or a stack requirement a door refused (`SETTING_IMMUTABLE`, `STACK_REQUIREMENTS`: the log says each issue) |
 | 5 | Service unavailable after retries, or an `apply` whose resource still had a run going when `timeout-minutes` ran out. Behind a SpokeOps hub firewall, turn on Azure DevOps agents or GitHub Actions runners on the hub |
-| 10 | Run failed. Also a run whose Terraform state stayed locked past its wait (`RUN_STATE_LOCKED`): the log says the lock's words, and nothing is sent again |
+| 10 | Run didn't finish. Also a run whose Terraform state stayed locked past its wait (`RUN_STATE_LOCKED`): the log says the lock's words, and nothing is sent again |
 | 11 | Canceled, or the job was canceled: the step asked SpokeOps to cancel the runs, cascade or migration it started |
 | 12 | Held by SpokeOps. Also two applies of one file that met at once, so nothing ran: the step sends the file again |
-| 13 | Health check failed, and nothing was put back: also a release whose put-back failed (`failureClass` `release_restore_failed`) |
+| 13 | Health check didn't pass, and nothing was put back: also a release whose put-back failed (`failureClass` `release_restore_failed`) |
 | 14 | Rejected |
 | 15 | Expired: nobody approved before the approval window closed |
-| 16 | Rolled back: the new image failed its health check and SpokeOps put the one before it back (`rolled-back` is `true`) |
+| 16 | Rolled back: the new image didn't pass its health check and SpokeOps put the one before it back (`rolled-back` is `true`) |
 | 17 | Released, but SpokeOps could not check its health (`health` is `unverified`). `allow-unverified: "true"` keeps 0 |
 | 20 | Awaiting approval (a run, a plan, a migration or a proposal), or an approved change SpokeOps did not start: a person approves it again or rejects it in the portal, and a wait stops on it even with `wait-through-approval`. A pipeline's run that stops at its plan says why, and its approvers are emailed. An environment's **Applies without a click** lets a pipeline apply there from a branch with no click. An `apply` that waits says "Waiting for Approve & Apply in <environment>" with its link as a warning |
 | 21 | Preflight blocked |
 | 22 | Change required: a change must be approved, and `propose-if-required` was not set |
 | 30 | Timed out while still in progress |
-| 40 | `plan` with `detailed-exitcode`: changes that apply on their own |
-| 41 | `plan` with `detailed-exitcode`: changes that wait for a person, including `applyNeeds` `plan_approval`: nobody need review the change, but its run stops at its plan |
-| 42 | `plan` with `detailed-exitcode`: an apply would be refused now |
+| 40 | `plan` or `terraform-plan` with `detailed-exitcode`: changes that apply on their own |
+| 41 | `plan` or `terraform-plan` with `detailed-exitcode`: changes that wait for a person, including `applyNeeds` `plan_approval`: nobody need review the change, but its run stops at its plan |
+| 42 | `plan` or `terraform-plan` with `detailed-exitcode`: an apply would be refused now |
 
 When a resource in the file has a run going, `apply` waits for that run and sends the file again, up to `timeout-minutes`, and the log says what it waits for. If that run waits for approval, `apply` stops with exit 4: approve or cancel that run, then run the job again.
 
@@ -304,6 +305,31 @@ jobs:
 - A removal in the file always waits for an organization admin, so `apply` exits 20 with a `proposal-id`.
 - `command: stack-export` with `spoke` and `base-name` writes the file for a deployed stack to the path in `file`, or prints it to the step's log without `file`. It is not a step output.
 - **Never use `pull_request_target` and check out the pull request's code.** That event runs with the base repository's secrets and token, so code from a fork would run with them. Use `pull_request`. A pull request from a fork gets no OIDC token from GitHub, so the step cannot sign in to SpokeOps (exit 3) and no plan runs. To plan a fork's change, push its branch to this repository and open the pull request from there.
+
+## Plan and apply your own Terraform folders
+
+For the folders SpokeOps runs in this repository. Under a folder you took over, **Open a pull request…** adds these two steps with your workspace filled in.
+
+```yaml
+# On the pull request, as the plan pipeline (Plan only)
+- uses: spokeops/spokeops-action@<commit>
+  with:
+    command: terraform-plan
+    workspace: ${{ vars.SPOKEOPS_WORKSPACE }}
+    changed-only: "true"
+# On the merge, as the apply pipeline (Deploy)
+- uses: spokeops/spokeops-action@<commit>
+  with:
+    command: terraform-apply
+    workspace: ${{ vars.SPOKEOPS_WORKSPACE }}
+    changed-only: "true"
+    environment: prod
+    propose-if-required: "true"
+```
+
+- The plan names each folder with what would change in Azure, on the pull request and the job's summary. It exits 0, 40, 41 or 42 as `plan` does.
+- The apply runs the folders in the order they need each other. When one fails, the ones after it don't start and the step names them. A change that waits for a person exits 20.
+- A folder a terminal sent has no repository SpokeOps can open. Run `terraform init` and your build in the job, then use `send: true` on both steps.
 
 ## Approval windows and the job's attestation
 

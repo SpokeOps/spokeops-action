@@ -1,5 +1,5 @@
 name: SpokeOps
-description: Run a SpokeOps operation (deploy, redeploy, release, rollback, migrate, stack deploy, stack plan and apply, stack read, preview environments, removal requests, wait, cancel, outputs, save a value, run a job) from a workflow.
+description: Run a SpokeOps operation (deploy, redeploy, release, rollback, migrate, stack deploy, stack plan and apply, Terraform plan and apply, stack read, preview environments, removal requests, wait, cancel, outputs, save a value, run a job) from a workflow.
 author: SpokeOps
 branding:
   icon: upload-cloud
@@ -30,7 +30,7 @@ branding:
 inputs:
   command:
     required: true
-    description: "deploy | redeploy | stack-deploy | run-wait | proposal-wait | cascade-wait | outputs | cancel-run | release | release-promote | release-rollback | release-retry | migrate | migration-wait | plan | apply | stack-export | stack-get | preview-up | preview-close | environment-promote | destroy-request | request-ack | value-set | value-delete | job-run | job-wait. A pipeline can't destroy or approve: destroy-request asks for a removal, and a person decides."
+    description: "deploy | redeploy | stack-deploy | run-wait | proposal-wait | cascade-wait | outputs | cancel-run | release | release-promote | release-rollback | release-retry | migrate | migration-wait | plan | apply | terraform-plan | terraform-apply | stack-export | stack-get | preview-up | preview-close | environment-promote | destroy-request | request-ack | value-set | value-delete | job-run | job-wait. A pipeline can't destroy or approve: destroy-request asks for a removal, and a person decides."
   workspace:
     required: false
     description: "Workspace id. Falls back to the SPOKEOPS_WORKSPACE environment variable."
@@ -42,7 +42,7 @@ inputs:
     description: "deploy: the instance name. redeploy, outputs, release, release-promote, release-rollback, release-retry, environment-promote, migrate and destroy-request: the instance id. stack-export: an instance id, to write its instance file instead of a stack file. job-run: the id of the app or database the job runs on."
   environment:
     required: false
-    description: "Environment for a deploy, such as dev or test. environment-promote: the environment to promote into, such as staging. value-set, value-delete: the environment the value is for."
+    description: "Environment for a deploy, such as dev or test. environment-promote: the environment to promote into, such as staging. value-set, value-delete: the environment the value is for. terraform-plan, terraform-apply: only the folders of this environment."
   spoke:
     required: false
     description: "Target spoke inventory id (deploy, stack-deploy, environment-promote). For preview-up, stack-export, stack-get, destroy-request and job-run, the spoke's name or inventory id."
@@ -80,7 +80,7 @@ inputs:
   allow-exit-codes:
     required: false
     default: ""
-    description: "Exit codes to treat as success, for example '4' on a preview close that may find no preview. On plan, empty means 40 and 41 stay green."
+    description: "Exit codes to treat as success, for example '4' on a preview close that may find no preview. On plan and terraform-plan, empty means 40 and 41 stay green."
   auth:
     required: false
     default: "github-oidc"
@@ -125,7 +125,7 @@ inputs:
     description: "The release id, which is the run id the release returned (release-promote, release-retry). release-rollback: the release to roll back; empty means the instance's newest."
   commit:
     required: false
-    description: "migrate: the commit whose SQL SpokeOps runs. Give one of commit, image, sql-image or source-ref."
+    description: "migrate: the commit whose SQL SpokeOps runs. Give one of commit, image, sql-image or source-ref. terraform-plan, terraform-apply: the commit to run, when it isn't the one this job builds."
   migration-command:
     required: false
     description: "migrate with image, or release with migrate-image: the command to run, one part per line."
@@ -184,15 +184,15 @@ inputs:
   comment:
     required: false
     default: "auto"
-    description: "plan: leave the plan on the pull request. preview-up with wait: leave the preview's address there. preview-close: update that comment as the preview ends. auto (on a pull request build), github or none."
+    description: "plan, terraform-plan: leave the plan on the pull request. preview-up with wait: leave the preview's address there. preview-close: update that comment as the preview ends. auto (on a pull request build), github or none."
   summary:
     required: false
     default: "auto"
-    description: "plan: auto also shows the plan on the job's summary page. none leaves it out."
+    description: "plan, terraform-plan: auto also shows the plan on the job's summary page. none leaves it out."
   detailed-exitcode:
     required: false
     default: "true"
-    description: "plan: exit 0 for no changes, 40 for changes that apply on their own, 41 for changes that wait for a person, 42 for an apply that would be refused. On by default; 40 and 41 keep the step green unless allow-exit-codes is set."
+    description: "plan, terraform-plan: exit 0 for no changes, 40 for changes that apply on their own, 41 for changes that wait for a person, 42 for an apply that would be refused. On by default; 40 and 41 keep the step green unless allow-exit-codes is set."
   review-plan:
     required: false
     default: "false"
@@ -227,7 +227,7 @@ inputs:
   changed-only:
     required: false
     default: "false"
-    description: "plan, apply: only the files this change touched. A pull request is read against its target branch, a push against the commit before it."
+    description: "plan, apply: only the files this change touched. A pull request is read against its target branch, a push against the commit before it. terraform-plan, terraform-apply: the folders this commit changed, which is also what they take when neither folder nor state is given."
   allow-unverified:
     required: false
     default: "false"
@@ -272,6 +272,22 @@ inputs:
   job-run-as:
     required: false
     description: "job-run: the id of the app whose identity the job uses."
+  folder:
+    required: false
+    description: "terraform-plan, terraform-apply: only these Terraform folders, from the top of the repository, one per line."
+  state:
+    required: false
+    description: "terraform-plan, terraform-apply: only the folders whose state's name fits, such as ring0-*, one per line."
+  var:
+    required: false
+    description: "terraform-plan, terraform-apply: values for this commit's run, one NAME=VALUE per line."
+  var-file:
+    required: false
+    description: "terraform-plan, terraform-apply: values files, as terraform plan takes them, one per line."
+  send:
+    required: false
+    default: "false"
+    description: "terraform-plan, terraform-apply: send the folders from this job's checkout, with the files the build made, for the ones a terminal sent. Run terraform init in each first."
 
 outputs:
   exit-code:
@@ -415,11 +431,16 @@ runs:
         INPUT_SOURCE_REPO: ${{ inputs.source-repo }}
         INPUT_SOURCE_REF: ${{ inputs.source-ref }}
         INPUT_MIGRATION_SECRET_ENV: ${{ inputs.migration-secret-env }}
+        INPUT_FOLDER: ${{ inputs.folder }}
+        INPUT_STATE: ${{ inputs.state }}
+        INPUT_VAR: ${{ inputs.var }}
+        INPUT_VAR_FILE: ${{ inputs.var-file }}
+        INPUT_SEND: ${{ inputs.send }}
         # END GENERATED INPUTS
         # The CLI release this Action runs, and the sha256 of its binary for each platform. A
         # release fills them; an empty value is a platform that release did not build.
-        SPOKEOPS_CLI_VERSION: "1.13.0"
-        SPOKEOPS_SHA256_LINUX_AMD64: "689bd7c80407fb7e8efc65063cbca49c5125008d3789bffad42fc4c80e050f69"
+        SPOKEOPS_CLI_VERSION: "1.15.0"
+        SPOKEOPS_SHA256_LINUX_AMD64: "cd9c83621a7b857112e72cf78aa0768b42aaf321026b2dd825934b2240aa4bd7"
         SPOKEOPS_SHA256_LINUX_ARM64: ""
         SPOKEOPS_SHA256_DARWIN_ARM64: ""
         SPOKEOPS_SHA256_DARWIN_AMD64: ""
