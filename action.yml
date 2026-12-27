@@ -439,8 +439,8 @@ runs:
         # END GENERATED INPUTS
         # The CLI release this Action runs, and the sha256 of its binary for each platform. A
         # release fills them; an empty value is a platform that release did not build.
-        SPOKEOPS_CLI_VERSION: "1.15.0"
-        SPOKEOPS_SHA256_LINUX_AMD64: "cd9c83621a7b857112e72cf78aa0768b42aaf321026b2dd825934b2240aa4bd7"
+        SPOKEOPS_CLI_VERSION: "1.16.0"
+        SPOKEOPS_SHA256_LINUX_AMD64: "d19aa3d7588ac27ddd2c5b13bfc5273a2d4f69bb08de07af366870834a6c9388"
         SPOKEOPS_SHA256_LINUX_ARM64: ""
         SPOKEOPS_SHA256_DARWIN_ARM64: ""
         SPOKEOPS_SHA256_DARWIN_AMD64: ""

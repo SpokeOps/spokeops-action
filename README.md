@@ -2,7 +2,7 @@
 
 Run a SpokeOps deploy, redeploy, release or rollback, migration, stack plan or apply, Terraform plan or apply, preview environment, removal request, wait, outputs read, value save or job from a workflow. The Action signs in with your workflow's OIDC token, so no secret is stored. A pipeline that signs in with a client secret is refused.
 
-This is version 1.15.0, for the `/v1` contract 1.15.0.
+This is version 1.16.0, for the `/v1` contract 1.16.0.
 
 The Action is a thin wrapper around the SpokeOps CLI binary. Each version of the Action pins one CLI release and the sha256 of each of its binaries. The step downloads the binary for the runner's platform, checks its sha256, and only then runs it. A platform the release did not build fails the step before any download.
 
