@@ -57,7 +57,7 @@ inputs:
     description: "Module variables the blueprint form does not show, one NAME=JSON per line."
   input-files:
     required: false
-    description: "Files to upload for deploy and redeploy, one KEY=@path per line. Each is stored in SpokeOps (up to 10 MB) and KEY is set to its reference. KEY is an input, or LIST.ROW.CELL for one cell of a list's row."
+    description: "Files to upload for deploy and redeploy, one KEY=@path per line. Each is stored in SpokeOps (up to 4 MB) and KEY is set to its reference. KEY is an input, or LIST.ROW.CELL for one cell of a list's row."
   wait:
     required: false
     default: "true"
@@ -73,7 +73,7 @@ inputs:
   propose-if-required:
     required: false
     default: "false"
-    description: "Open a change for approval when policy requires one, instead of failing."
+    description: "Open a change for approval when policy requires one, instead of stopping the step."
   idempotency-key:
     required: false
     description: "Use this key instead of the one derived from the run, attempt and step."
@@ -418,8 +418,8 @@ runs:
         # END GENERATED INPUTS
         # The CLI release this Action runs, and the sha256 of its binary for each platform. A
         # release fills them; an empty value is a platform that release did not build.
-        SPOKEOPS_CLI_VERSION: "1.11.0"
-        SPOKEOPS_SHA256_LINUX_AMD64: "7ec99081641e4e35c2073adb20a67c440db8fb1a874b1c3cbb7dc190963c299d"
+        SPOKEOPS_CLI_VERSION: "1.13.0"
+        SPOKEOPS_SHA256_LINUX_AMD64: "689bd7c80407fb7e8efc65063cbca49c5125008d3789bffad42fc4c80e050f69"
         SPOKEOPS_SHA256_LINUX_ARM64: ""
         SPOKEOPS_SHA256_DARWIN_ARM64: ""
         SPOKEOPS_SHA256_DARWIN_AMD64: ""
