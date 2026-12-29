@@ -1,5 +1,5 @@
 name: SpokeOps
-description: Run a SpokeOps operation (deploy, redeploy, release, rollback, migrate, stack deploy, stack plan and apply, Terraform plan and apply, stack read, preview environments, removal requests, wait, cancel, outputs, save a value, run a job) from a workflow.
+description: Run a SpokeOps operation (deploy, redeploy, release, rollback, migrate, stack deploy, stack plan and apply, Terraform plan and apply, approval of your own Terraform plan, stack read, preview environments, removal requests, wait, cancel, outputs, save a value, run a job) from a workflow.
 author: SpokeOps
 branding:
   icon: upload-cloud
@@ -24,13 +24,14 @@ branding:
 #   30 timed out while still in progress
 #   40 41 42 a plan's detailed exit codes, on by default: 40 changes that apply on their own,
 #   41 changes that wait for a person, 42 an apply that would be refused now (0 means no changes).
+#   On terraform-check, 42 is a plan one of your team's checks stopped.
 #   A plan step stays green on 40 and 41 unless allow-exit-codes is set; the exit-code output keeps them.
 # Use allow-exit-codes to treat other codes as success, for example "4" on a preview close that may find no preview.
 
 inputs:
   command:
     required: true
-    description: "deploy | redeploy | stack-deploy | run-wait | proposal-wait | cascade-wait | outputs | cancel-run | release | release-promote | release-rollback | release-retry | migrate | migration-wait | plan | apply | terraform-plan | terraform-apply | stack-export | stack-get | preview-up | preview-close | environment-promote | destroy-request | request-ack | value-set | value-delete | job-run | job-wait. A pipeline can't destroy or approve: destroy-request asks for a removal, and a person decides."
+    description: "deploy | redeploy | stack-deploy | run-wait | proposal-wait | cascade-wait | outputs | cancel-run | release | release-promote | release-rollback | release-retry | migrate | migration-wait | plan | apply | terraform-plan | terraform-apply | terraform-check | stack-export | stack-get | preview-up | preview-close | environment-promote | destroy-request | request-ack | value-set | value-delete | job-run | job-wait. A pipeline can't destroy or approve: destroy-request asks for a removal, and a person decides."
   workspace:
     required: false
     description: "Workspace id. Falls back to the SPOKEOPS_WORKSPACE environment variable."
@@ -42,7 +43,7 @@ inputs:
     description: "deploy: the instance name. redeploy, outputs, release, release-promote, release-rollback, release-retry, environment-promote, migrate and destroy-request: the instance id. stack-export: an instance id, to write its instance file instead of a stack file. job-run: the id of the app or database the job runs on."
   environment:
     required: false
-    description: "Environment for a deploy, such as dev or test. environment-promote: the environment to promote into, such as staging. value-set, value-delete: the environment the value is for. terraform-plan, terraform-apply: only the folders of this environment."
+    description: "Environment for a deploy, such as dev or test. environment-promote: the environment to promote into, such as staging. value-set, value-delete: the environment the value is for. terraform-plan, terraform-apply: only the folders of this environment. terraform-check: the environment the plan is for."
   spoke:
     required: false
     description: "Target spoke inventory id (deploy, stack-deploy, environment-promote). For preview-up, stack-export, stack-get, destroy-request and job-run, the spoke's name or inventory id."
@@ -61,7 +62,7 @@ inputs:
   wait:
     required: false
     default: "true"
-    description: "Wait for the outcome before the step ends."
+    description: "Wait for the outcome before the step ends. terraform-check doesn't wait in a pull request's job."
   wait-through-approval:
     required: false
     default: "false"
@@ -69,7 +70,7 @@ inputs:
   timeout-minutes:
     required: false
     default: "60"
-    description: "Total minutes to wait."
+    description: "Total minutes to wait. terraform-check waits 30 when this is 60."
   propose-if-required:
     required: false
     default: "false"
@@ -184,11 +185,11 @@ inputs:
   comment:
     required: false
     default: "auto"
-    description: "plan, terraform-plan: leave the plan on the pull request. preview-up with wait: leave the preview's address there. preview-close: update that comment as the preview ends. auto (on a pull request build), github or none."
+    description: "plan, terraform-plan, terraform-check: leave the plan on the pull request. preview-up with wait: leave the preview's address there. preview-close: update that comment as the preview ends. auto (on a pull request build), github or none."
   summary:
     required: false
     default: "auto"
-    description: "plan, terraform-plan: auto also shows the plan on the job's summary page. none leaves it out."
+    description: "plan, terraform-plan, terraform-check: auto also shows the plan on the job's summary page. none leaves it out."
   detailed-exitcode:
     required: false
     default: "true"
@@ -274,7 +275,7 @@ inputs:
     description: "job-run: the id of the app whose identity the job uses."
   folder:
     required: false
-    description: "terraform-plan, terraform-apply: only these Terraform folders, from the top of the repository, one per line."
+    description: "terraform-plan, terraform-apply: only these Terraform folders, from the top of the repository, one per line. terraform-check: the one folder the plan is of."
   state:
     required: false
     description: "terraform-plan, terraform-apply: only the folders whose state's name fits, such as ring0-*, one per line."
@@ -288,6 +289,9 @@ inputs:
     required: false
     default: "false"
     description: "terraform-plan, terraform-apply: send the folders from this job's checkout, with the files the build made, for the ones a terminal sent. Run terraform init in each first."
+  plan-file:
+    required: false
+    description: "terraform-check: the file terraform plan -out wrote, such as infra/orders/tfplan. Its secret values are hidden on the runner."
 
 outputs:
   exit-code:
@@ -347,6 +351,9 @@ outputs:
   preview-json:
     description: "The preview as JSON (preview-up)."
     value: ${{ steps.run.outputs.preview-json }}
+  passed:
+    description: "true when the pipeline may apply its plan, else false (terraform-check)."
+    value: ${{ steps.run.outputs.passed }}
 
 runs:
   using: composite
@@ -431,6 +438,7 @@ runs:
         INPUT_SOURCE_REPO: ${{ inputs.source-repo }}
         INPUT_SOURCE_REF: ${{ inputs.source-ref }}
         INPUT_MIGRATION_SECRET_ENV: ${{ inputs.migration-secret-env }}
+        INPUT_PLAN_FILE: ${{ inputs.plan-file }}
         INPUT_FOLDER: ${{ inputs.folder }}
         INPUT_STATE: ${{ inputs.state }}
         INPUT_VAR: ${{ inputs.var }}
@@ -439,8 +447,8 @@ runs:
         # END GENERATED INPUTS
         # The CLI release this Action runs, and the sha256 of its binary for each platform. A
         # release fills them; an empty value is a platform that release did not build.
-        SPOKEOPS_CLI_VERSION: "1.16.0"
-        SPOKEOPS_SHA256_LINUX_AMD64: "d19aa3d7588ac27ddd2c5b13bfc5273a2d4f69bb08de07af366870834a6c9388"
+        SPOKEOPS_CLI_VERSION: "1.20.0"
+        SPOKEOPS_SHA256_LINUX_AMD64: "228bb4ee64b5f30764e46e48f4f27f6782d20312b9a14eb9b2e104056b8d2e36"
         SPOKEOPS_SHA256_LINUX_ARM64: ""
         SPOKEOPS_SHA256_DARWIN_ARM64: ""
         SPOKEOPS_SHA256_DARWIN_AMD64: ""

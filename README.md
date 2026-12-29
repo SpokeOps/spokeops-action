@@ -1,8 +1,8 @@
 # SpokeOps GitHub Action
 
-Run a SpokeOps deploy, redeploy, release or rollback, migration, stack plan or apply, Terraform plan or apply, preview environment, removal request, wait, outputs read, value save or job from a workflow. The Action signs in with your workflow's OIDC token, so no secret is stored. A pipeline that signs in with a client secret is refused.
+Run a SpokeOps deploy, redeploy, release or rollback, migration, stack plan or apply, Terraform plan or apply, approval of your own Terraform plan, preview environment, removal request, wait, outputs read, value save or job from a workflow. The Action signs in with your workflow's OIDC token, so no secret is stored. A pipeline that signs in with a client secret is refused.
 
-This is version 1.16.0, for the `/v1` contract 1.16.0.
+This is version 1.20.0, for the `/v1` contract 1.20.0.
 
 The Action is a thin wrapper around the SpokeOps CLI binary. Each version of the Action pins one CLI release and the sha256 of each of its binaries. The step downloads the binary for the runner's platform, checks its sha256, and only then runs it. A platform the release did not build fails the step before any download.
 
@@ -45,7 +45,7 @@ You can also copy a released version of the Action into `.github/actions/spokeop
 
 | Input | Meaning |
 |---|---|
-| `command` | `deploy`, `redeploy`, `stack-deploy`, `run-wait`, `proposal-wait`, `cascade-wait`, `outputs`, `cancel-run`, `release`, `release-promote`, `release-rollback`, `release-retry`, `migrate`, `migration-wait`, `plan`, `apply`, `terraform-plan`, `terraform-apply`, `stack-export`, `stack-get`, `preview-up`, `preview-close`, `environment-promote`, `destroy-request`, `request-ack`, `value-set`, `value-delete`, `job-run` or `job-wait` |
+| `command` | `deploy`, `redeploy`, `stack-deploy`, `run-wait`, `proposal-wait`, `cascade-wait`, `outputs`, `cancel-run`, `release`, `release-promote`, `release-rollback`, `release-retry`, `migrate`, `migration-wait`, `plan`, `apply`, `terraform-plan`, `terraform-apply`, `terraform-check`, `stack-export`, `stack-get`, `preview-up`, `preview-close`, `environment-promote`, `destroy-request`, `request-ack`, `value-set`, `value-delete`, `job-run` or `job-wait` |
 | `workspace` | Workspace id (or set `SPOKEOPS_WORKSPACE`) |
 | `blueprint`, `environment`, `spoke` | For `deploy`. `spoke` also for `stack-deploy`; `blueprint` and `environment` do nothing there. For `environment-promote`, `environment` is where the instance is promoted to and `spoke` the target spoke. For `value-set` and `value-delete`, `environment` is the environment the value is for |
 | `instance` | `deploy`: the instance name. `redeploy`, `outputs`, `release`, `release-promote`, `release-rollback`, `release-retry`, `environment-promote`, `migrate`, `destroy-request`: the instance id. `stack-export`: an instance id, to write its instance file instead of a stack file. `job-run`: the app or database the job runs on |
@@ -68,6 +68,7 @@ You can also copy a released version of the Action into `.github/actions/spokeop
 | `file`, `base-name-override`, `plan-id` | For `plan` and `apply`: the stack file to read, a base name that replaces the file's own, and (for `apply`) the plan a person read, or `auto` for the newest plan of this file's exact bytes. `file` takes one path or pattern per line, such as `infra/*.stack.yaml`: each file is planned or applied in turn, the log has one JSON line for each, and the exit is the worst (42 over 41 over 40 over 0). Two files that name the same stack on the same spoke are refused, and so is a pattern that matches no file (exit 2) |
 | `changed-only` | For `plan` and `apply`: only the files this change touched, read with git against the pull request's base branch, or against the commit before on a push. Check out with `fetch-depth: 0`. For `terraform-plan` and `terraform-apply`: the folders this commit changed |
 | `folder`, `state`, `environment`, `var`, `var-file`, `send` | For `terraform-plan` and `terraform-apply`. `folder` and `state` (the state's name, such as `ring0-*`) take only the folders you name, one per line, and `environment` only its own. `var` takes `NAME=VALUE` lines and `var-file` values files, for this commit's run. `send: true` sends the folders from this job's checkout, with the files your build made |
+| `plan-file`, `folder`, `environment` | For `terraform-check`: the file `terraform plan -out` wrote, the one folder it is of, from the top of the repository, and the environment it is for |
 | `comment`, `summary`, `detailed-exitcode` | For `plan`: leave the plan as a pull request comment (`auto`, `github` or `none`), show it on the job summary (`auto` or `none`), and use the exit codes 40, 41 and 42 (on by default: 40 and 41 keep the step green while `allow-exit-codes` is empty, so only 42 fails it). `comment` also sets whether `preview-up` leaves the preview's address on the pull request, and whether `preview-close` updates that comment |
 | `review-plan` | For `apply`: the plan must be read and approved by a person before it applies |
 | `approval-window` | How long a change may wait for a person: `90m`, `2h`, `1d`, from 5 minutes to 90 days. For deploy, redeploy, stack-deploy, release, release-promote, release-rollback, release-retry, migrate, apply, preview-up, environment-promote, destroy-request and job-run |
@@ -78,7 +79,7 @@ You can also copy a released version of the Action into `.github/actions/spokeop
 | `name`, `kind`, `value` | For `value-set`: the value's name in Variables & Secrets, `secret` (the default), `variable` or `key-vault-reference`, and the value, passed from a secret. For `value-delete`: the name |
 | `job-sql-file`, `job-write`, `job-command`, `job-args`, `job-env`, `job-secret-env`, `job-checks`, `job-run-as` | For `job-run`: the SQL file to run on a database (read-only unless `job-write` is true), or the command, arguments, non-secret `KEY=value` lines and `NAME=ENTRY` lines from Variables & Secrets for `image`, or addresses to check, one per line. `job-run-as` names the app whose identity the job uses. Give `instance` or `spoke` |
 | `require-published` | For `outputs`: names that must be part of the blueprint's published contract. The step fails with exit 4 if one is not |
-| `wait`, `wait-through-approval`, `timeout-minutes` | Waiting. `wait` defaults to true, the timeout to 60 minutes |
+| `wait`, `wait-through-approval`, `timeout-minutes` | Waiting. `wait` defaults to true, the timeout to 60 minutes. `terraform-check` waits 30 when it is 60 |
 | `propose-if-required` | Open a change when policy requires one |
 | `idempotency-key` | Override the derived key |
 | `allow-exit-codes` | Exit codes to treat as success, such as `4` on a preview close that may find no preview |
@@ -92,7 +93,7 @@ A pipeline can't destroy or approve, so the Action offers neither. `command: des
 
 ## Outputs
 
-`exit-code`, `result`, `code`, `deployment-id`, `proposal-id`, `cascade-id`, `migration-id`, `job-id`, `outcome-json` and `outputs-json`. `plan` and `apply` also set `plan-id`, `plan-json`, `apply-needs` and `changes`. `stack-get` sets `stack-json`: the members of the stack, their inputs by name (never a secret's value) and the sha of the stack's export. The release commands set `rolled-back` and `health` (`verified`, `unverified` or `failed`). `preview-up` sets `preview-url`, the first address the live preview's members publish, and `preview-json`.
+`exit-code`, `result`, `code`, `deployment-id`, `proposal-id`, `cascade-id`, `migration-id`, `job-id`, `outcome-json` and `outputs-json`. `plan` and `apply` also set `plan-id`, `plan-json`, `apply-needs` and `changes`. `stack-get` sets `stack-json`: the members of the stack, their inputs by name (never a secret's value) and the sha of the stack's export. The release commands set `rolled-back` and `health` (`verified`, `unverified` or `failed`). `preview-up` sets `preview-url`, the first address the live preview's members publish, and `preview-json`. `terraform-check` sets `passed`, `true` or `false` however the step ends.
 
 ## Exit codes
 
@@ -110,17 +111,17 @@ The step fails on any code that is not 0, except a plan's 40 and 41 while `allow
 | 11 | Canceled, or the job was canceled: the step asked SpokeOps to cancel the runs, cascade or migration it started |
 | 12 | Held by SpokeOps. Also two applies of one file that met at once, so nothing ran: the step sends the file again |
 | 13 | Health check didn't pass, and nothing was put back: also a release whose put-back failed (`failureClass` `release_restore_failed`) |
-| 14 | Rejected |
+| 14 | Rejected. On `terraform-check`, also a change that was withdrawn or that a newer plan replaced |
 | 15 | Expired: nobody approved before the approval window closed |
 | 16 | Rolled back: the new image didn't pass its health check and SpokeOps put the one before it back (`rolled-back` is `true`) |
 | 17 | Released, but SpokeOps could not check its health (`health` is `unverified`). `allow-unverified: "true"` keeps 0 |
 | 20 | Awaiting approval (a run, a plan, a migration or a proposal), or an approved change SpokeOps did not start: a person approves it again or rejects it in the portal, and a wait stops on it even with `wait-through-approval`. A pipeline's run that stops at its plan says why, and its approvers are emailed. An environment's **Applies without a click** lets a pipeline apply there from a branch with no click. An `apply` that waits says "Waiting for Approve & Apply in <environment>" with its link as a warning |
 | 21 | Preflight blocked |
 | 22 | Change required: a change must be approved, and `propose-if-required` was not set |
-| 30 | Timed out while still in progress |
+| 30 | Timed out while still in progress. On `terraform-check`, nobody approved within `timeout-minutes`: run the job again once it's approved |
 | 40 | `plan` or `terraform-plan` with `detailed-exitcode`: changes that apply on their own |
 | 41 | `plan` or `terraform-plan` with `detailed-exitcode`: changes that wait for a person, including `applyNeeds` `plan_approval`: nobody need review the change, but its run stops at its plan |
-| 42 | `plan` or `terraform-plan` with `detailed-exitcode`: an apply would be refused now |
+| 42 | `plan` or `terraform-plan` with `detailed-exitcode`: an apply would be refused now. `terraform-check`: one of your team's checks stopped the plan |
 
 When a resource in the file has a run going, `apply` waits for that run and sends the file again, up to `timeout-minutes`, and the log says what it waits for. If that run waits for approval, `apply` stops with exit 4: approve or cancel that run, then run the job again.
 
@@ -330,6 +331,64 @@ For the folders SpokeOps runs in this repository. Under a folder you took over, 
 - The plan names each folder with what would change in Azure, on the pull request and the job's summary. It exits 0, 40, 41 or 42 as `plan` does.
 - The apply runs the folders in the order they need each other. When one fails, the ones after it don't start and the step names them. A change that waits for a person exits 20.
 - A folder a terminal sent has no repository SpokeOps can open. Run `terraform init` and your build in the job, then use `send: true` on both steps.
+
+## Approve your own Terraform plan
+
+Keep your pipeline and let your team approve what it applies. Add one step between plan and apply. The **Set up** tab of a Plan only pipeline writes this job with your names filled in.
+
+```yaml
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: infra/orders
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      # Here: setup-terraform with terraform_wrapper false, and your own sign-in to Azure
+      - run: terraform init -input=false
+      - run: terraform plan -input=false -out=tfplan
+      - id: check
+        uses: spokeops/spokeops-action@<commit>
+        with:
+          command: terraform-check
+          workspace: ${{ vars.SPOKEOPS_WORKSPACE }}
+          plan-file: infra/orders/tfplan
+          folder: infra/orders
+          environment: prod
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SPOKEOPS_CLIENT_ID: ${{ vars.SPOKEOPS_PLAN_CLIENT_ID }}
+          SPOKEOPS_TENANT_ID: ${{ vars.SPOKEOPS_TENANT_ID }}
+          SPOKEOPS_IDENTITY: ${{ vars.SPOKEOPS_PLAN_IDENTITY }}
+          ARM_CLIENT_ID: ${{ vars.TERRAFORM_CLIENT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ vars.TERRAFORM_SUBSCRIPTION_ID }}
+      - if: steps.check.outputs.passed == 'true' && github.event_name != 'pull_request'
+        run: terraform apply -input=false tfplan
+```
+
+- Secret values are hidden on your runner. The rest of the plan's changes goes to SpokeOps, which judges it and opens a change for your team.
+- On a pull request the step comments the plan and ends. `passed` is `false`.
+- On main the job waits up to 30 minutes. Approve before the merge and main goes on at once.
+- Put the `if` on every step that applies: `passed` is `true` only for a plan without changes or one that may go on.
+- One job for each folder and environment.
+- `ARM_CLIENT_ID` is the app that applies: SpokeOps knows its changes in Azure by it.
+- `ARM_SUBSCRIPTION_ID` is where it applies: the rules of its environment and Azure Policy there count.
+- The pipeline needs a trusted repository, with **Only protected branches** off and `refs/pull/*/merge` and `refs/heads/main` under its **Branches and tags**.
+- Give pull requests an Azure sign-in that can't change resources.
+- The job signs in to SpokeOps on pull requests and on main, so the plan pipeline's application needs a federated credential for each. **Set up** writes both.
+- A plan that isn't the approved one asks again, and the log names up to five resources that differ.
+- A required `spokeops/` status waits for an approval in SpokeOps. A review counts at the merge, so leave that status optional if reviews approve your plans.
+- For OpenTofu, set `args: --terraform tofu`.
 
 ## Approval windows and the job's attestation
 
